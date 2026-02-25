@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>나만의 번역 노트</title>
+    <style>
+        :root {
+            --bg-color: #e9ecef;
+            --card-width: 65vw;
+            --header-height: 50px;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Pretendard", sans-serif;
+            background-color: var(--bg-color);
+            margin: 0; padding: 0;
+            overflow: hidden; height: 100vh; width: 100vw;
+        }
+
+        /* 워크스페이스 */
+        .workspace {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            display: flex; gap: 15px; overflow-x: auto; scroll-snap-type: x mandatory;
+            padding: 40px 20px 100px 20px; align-items: flex-start;
+        }
+        .workspace::-webkit-scrollbar { display: none; }
+
+        /* 카드 */
+        .doc-card {
+            flex-shrink: 0; width: var(--card-width); height: 85vh;
+            background: #fff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            scroll-snap-align: center; display: flex; flex-direction: column;
+            overflow: hidden; position: relative; transition: background 0.2s;
+        }
+
+        /* 헤더 */
+        .card-header {
+            height: var(--header-height); padding: 0 10px;
+            background: rgba(255,255,255,0.98); border-bottom: 1px solid #eee;
+            display: flex; justify-content: space-between; align-items: center;
+            position: sticky; top: 0; z-index: 20;
+        }
+        .header-controls { display: flex; gap: 5px; }
+
+        .ctrl-btn {
+            border: 1px solid #ddd; background: #fff; padding: 5px 8px;
+            border-radius: 6px; font-size: 11px; font-weight: bold; color: #555; cursor: pointer;
+        }
+        .ctrl-btn.toggle-mode { color: #007AFF; border-color: #007AFF; }
+        .ctrl-btn.delete { color: #ff4444; border-color: transparent; }
+
+        /* 본문 */
+        .card-body { flex: 1; overflow-y: auto; padding-bottom: 40px; }
+        .paragraph { border-bottom: 1px solid #f5f5f5; }
+
+        .ko-text {
+            padding: 12px; font-size: 13px; line-height: 1.5; color: #222;
+            word-break: keep-all; cursor: pointer;
+        }
+        .ko-text::before { content: "🇰🇷 "; font-size: 10px; opacity: 0.5; }
+        .paragraph.active .ko-text { background-color: #f0f8ff; color: #007AFF; }
+
+        /* 영어 (아코디언) */
+        .en-wrapper {
+            display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.2s ease-out;
+            background-color: #fafafa;
+        }
+        .en-inner { overflow: hidden; }
+        .paragraph.active .en-wrapper { grid-template-rows: 1fr; }
+
+        .en-text {
+            padding: 12px; font-size: 12px; line-height: 1.4; color: #555;
+            font-family: monospace; outline: none;
+        }
+        .en-text:focus { background: #fff; box-shadow: inset 0 0 0 2px #007AFF; }
+
+        /* 원문 모드 스타일 */
+        .doc-card.english-only .ko-text { display: none !important; }
+        .doc-card.english-only .en-wrapper { grid-template-rows: 1fr !important; background-color: #fff; }
+        .doc-card.english-only .en-text { font-size: 14px; color: #000; padding: 10px 15px; border-bottom: none; }
+        .doc-card.english-only .paragraph { border-bottom: none; }
+
+        /* 버튼 & 모달 */
+        .fab-btn {
+            position: fixed; bottom: 30px; right: 20px; width: 55px; height: 55px;
+            border-radius: 50%; background-color: #222; color: white; border: none;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3); font-size: 28px; z-index: 50; cursor: pointer;
+        }
+        .input-modal {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6); z-index: 100; display: none;
+            justify-content: center; padding-top: 60px;
+        }
+        .input-modal.show { display: flex; }
+        .input-box {
+            background: white; width: 70vw; height: fit-content; padding: 15px;
+            border-radius: 12px; display: flex; flex-direction: column; gap: 10px;
+        }
+        textarea { width: 100%; height: 80px; border: 1px solid #ccc; border-radius: 6px; padding: 8px; font-size: 12px; box-sizing: border-box; resize: none; }
+        .btn-group { display: flex; gap: 8px; }
+        .btn-confirm { flex: 2; background: #222; color: #fff; padding: 10px; border-radius: 6px; border: none; }
+        .btn-cancel { flex: 1; background: #eee; padding: 10px; border-radius: 6px; border: none; }
+
+    </style>
+</head>
+<body>
+
+    <div class="workspace" id="workspace">
+        <!-- 자바스크립트가 여기에 저장된 카드를 불러옵니다 -->
+    </div>
+
+    <button class="fab-btn" onclick="openModal()">+</button>
+
+    <div class="input-modal" id="inputModal">
+        <div class="input-box">
+            <div style="font-size:12px; font-weight:bold; color:#555;">새 카드 작성</div>
+            <textarea id="inputEn" placeholder="영어 원문 붙여넣기..."></textarea>
+            <textarea id="inputKo" placeholder="한글 번역 붙여넣기..."></textarea>
+            <div class="btn-group">
+                <button class="btn-cancel" onclick="closeModal()">취소</button>
+                <button class="btn-confirm" onclick="createCardFromInput()">완료</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const modal = document.getElementById('inputModal');
+        const ws = document.getElementById('workspace');
+
+        // --- 0. 데이터 저장 및 불러오기 (Local Storage) ---
+        
+        // 페이지 로드 시 실행
+        window.addEventListener('DOMContentLoaded', () => {
+            loadCards();
+        });
+
+        // 데이터 저장 함수 (내용 바뀔 때마다 호출)
+        function saveCards() {
+            const cards = [];
+            document.querySelectorAll('.doc-card').forEach((card, index) => {
+                const title = card.querySelector('.card-header span').innerText;
+                const paragraphs = [];
+                
+                card.querySelectorAll('.paragraph').forEach(p => {
+                    paragraphs.push({
+                        ko: p.querySelector('.ko-text').innerText,
+                        en: p.querySelector('.en-text').innerText
+                    });
+                });
+
+                cards.push({ title, paragraphs });
+            });
+
+            localStorage.setItem('translationCards', JSON.stringify(cards));
+        }
+
+        // 데이터 불러오기 함수
+        function loadCards() {
+            const savedData = localStorage.getItem('translationCards');
+            
+            if (savedData) {
+                const cards = JSON.parse(savedData);
+                if (cards.length === 0) createDefaultCard(); // 저장된 건 있는데 비어있으면
+                else {
+                    cards.forEach(c => renderCard(c.title, c.paragraphs));
+                }
+            } else {
+                // 저장된 게 아예 없으면 (처음 접속) -> 기본 설명 카드 생성
+                createDefaultCard();
+            }
+        }
+
+        // 처음 온 사람을 위한 가이드 카드
+        function createDefaultCard() {
+            const guideData = [
+                { ko: "한글 문단을 누르면 아래에 영어가 펼쳐집니다.", en: "Tap the Korean paragraph to reveal the English text below." },
+                { ko: "상단의 [🇺🇸 원문 보기]를 누르면 한글이 사라집니다.", en: "Press [🇺🇸 View Original] at the top to hide Korean." },
+                { ko: "우측 하단 [+] 버튼을 눌러 새 글을 추가하세요.", en: "Press the [+] button at the bottom right to add a new note." },
+                { ko: "새로고침을 해도 글은 계속 저장되어 있습니다.", en: "Your notes are saved automatically even if you refresh." }
+            ];
+            renderCard("사용 가이드", guideData);
+            saveCards(); // 저장
+        }
+
+
+        // --- 1. UI 렌더링 (화면에 그리기) ---
+        
+        function renderCard(title, paragraphsData) {
+            let html = '';
+            paragraphsData.forEach(item => {
+                html += `
+                <div class="paragraph">
+                    <div class="ko-text">${item.ko}</div>
+                    <div class="en-wrapper"><div class="en-inner">
+                        <div class="en-text" contenteditable="true" oninput="saveCards()">${item.en}</div>
+                    </div></div>
+                </div>`;
+            });
+
+            const card = document.createElement('div');
+            card.className = 'doc-card';
+            card.innerHTML = `
+                <div class="card-header">
+                    <span>${title}</span>
+                    <div class="header-controls">
+                        <button class="ctrl-btn toggle-mode" onclick="toggleMode(this)">🇺🇸 원문 보기</button>
+                        <button class="ctrl-btn" onclick="copyEnglish(this)">📄 복사</button>
+                        <button class="ctrl-btn delete" onclick="removeCard(this)">×</button>
+                    </div>
+                </div>
+                <div class="card-body">${html}</div>
+            `;
+            
+            ws.appendChild(card);
+        }
+
+        // --- 2. 사용자 입력 처리 ---
+
+        function createCardFromInput() {
+            const rawEn = document.getElementById('inputEn').value;
+            const rawKo = document.getElementById('inputKo').value;
+            
+            if (!rawEn.trim() && !rawKo.trim()) return closeModal();
+
+            const arrEn = rawEn.split('\n').filter(t => t.trim() !== '');
+            const arrKo = rawKo.split('\n').filter(t => t.trim() !== '');
+            const len = Math.max(arrEn.length, arrKo.length);
+
+            const paragraphs = [];
+            for(let i=0; i<len; i++) {
+                paragraphs.push({
+                    ko: arrKo[i] || '',
+                    en: arrEn[i] || ''
+                });
+            }
+
+            // 현재 카드 개수 세서 번호 매기기
+            const currentCount = document.querySelectorAll('.doc-card').length + 1;
+            renderCard(`문서 #${currentCount}`, paragraphs);
+            
+            saveCards(); // ★ 저장
+            closeModal();
+            
+            // 스크롤 이동
+            setTimeout(() => {
+                const newCard = ws.lastElementChild;
+                if(newCard) newCard.scrollIntoView({behavior:'smooth', inline:'center'});
+            }, 200);
+        }
+
+        function removeCard(btn) {
+            if(confirm('정말 삭제하시겠습니까?')) {
+                btn.closest('.doc-card').remove();
+                saveCards(); // ★ 삭제 후 저장
+            }
+        }
+
+        // --- 3. 인터랙션 기능 ---
+
+        // 아코디언 토글
+        ws.addEventListener('click', (e) => {
+            if (e.target.classList.contains('ko-text')) {
+                const p = e.target.closest('.paragraph');
+                p.classList.toggle('active');
+            }
+        });
+
+        // 모드 전환
+        function toggleMode(btn) {
+            const card = btn.closest('.doc-card');
+            card.classList.toggle('english-only');
+            if (card.classList.contains('english-only')) {
+                btn.innerText = "🇰🇷 번역 보기";
+            } else {
+                btn.innerText = "🇺🇸 원문 보기";
+            }
+        }
+
+        // 복사 기능 (강력함)
+        function copyEnglish(btn) {
+            const card = btn.closest('.doc-card');
+            const enDivs = card.querySelectorAll('.en-text');
+            let fullText = "";
+            enDivs.forEach(div => fullText += div.innerText + "\n\n");
+
+            const textArea = document.createElement("textarea");
+            textArea.value = fullText;
+            textArea.style.position = "fixed";
+            textArea.style.left = "-9999px";
+            document.body.appendChild(textArea);
+            
+            try {
+                textArea.select();
+                const successful = document.execCommand('copy');
+                document.body.removeChild(textArea);
+                if (successful) showCopyFeedback(btn, true);
+                else throw new Error();
+            } catch (err) {
+                // 실패 시 폴백
+                navigator.clipboard.writeText(fullText)
+                    .then(() => showCopyFeedback(btn, true))
+                    .catch(() => showCopyFeedback(btn, false));
+            }
+        }
+
+        function showCopyFeedback(btn, success) {
+            const originalText = "📄 복사";
+            if(success) {
+                btn.innerText = "✅ 완료";
+                btn.style.background = "#e6fffa";
+            } else {
+                btn.innerText = "❌ 실패";
+            }
+            setTimeout(() => {
+                btn.innerText = originalText;
+                btn.style.background = "#fff";
+            }, 1000);
+        }
+
+        // 모달 제어
+        function openModal() { 
+            modal.classList.add('show');
+            setTimeout(() => document.getElementById('inputEn').focus(), 150);
+        }
+        function closeModal() { 
+            modal.classList.remove('show'); 
+            document.getElementById('inputEn').value = ''; 
+            document.getElementById('inputKo').value = ''; 
+        }
+
+        // 텍스트 수정 시에도 저장 (Input 이벤트 감지)
+        ws.addEventListener('input', (e) => {
+            if(e.target.classList.contains('en-text')) {
+                // 너무 자주 저장하면 느려질 수 있으니 간단한 디바운싱(옵션) 혹은 그냥 저장
+                saveCards();
+            }
+        });
+
+    </script>
+</body>
+</html>
